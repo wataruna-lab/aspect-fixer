@@ -19,9 +19,7 @@
       --text: #eef2f7;
       --muted: #93a0b4;
       --accent: #4f8cff;
-      --accent-hover: #3b7bff;
       --danger: #ff5c6c;
-      --ok: #2ecc71;
     }
 
     * {
@@ -120,14 +118,20 @@
       border-radius: 8px;
     }
 
+    .btn-lg {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 15px;
+      border-radius: 12px;
+    }
+
     /* Canvas Preview Stage */
     .stage {
       position: relative;
       flex: 1;
       min-height: 0;
       width: 100%;
-      background:
-        radial-gradient(circle at center, #181d26 0%, #0d1015 100%);
+      background: radial-gradient(circle at center, #181d26 0%, #0d1015 100%);
       overflow: hidden;
       touch-action: none;
     }
@@ -221,7 +225,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Background Overlay Bar (shown only when bg image loaded) */
+    /* Background Overlay Bar */
     .bg-bar {
       display: none;
       flex-direction: column;
@@ -363,12 +367,6 @@
       gap: 6px;
     }
 
-    .export-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
     .toast {
       position: fixed;
       bottom: calc(20px + env(safe-area-inset-bottom));
@@ -408,6 +406,7 @@
       </div>
       <div class="header-group">
         <button class="btn" id="btnGuide">ガイド</button>
+        <button class="btn danger" id="btnClose" disabled>閉じる</button>
       </div>
     </header>
 
@@ -468,10 +467,7 @@
         <button class="btn" id="btnCompare" disabled>比較(長押)</button>
       </div>
 
-      <div class="export-row">
-        <button class="btn" id="btnSave" disabled>ダウンロード</button>
-        <button class="btn primary" id="btnShare" disabled>写真に保存 / 共有</button>
-      </div>
+      <button class="btn primary btn-lg" id="btnSaveClose" disabled>保存して閉じる</button>
     </footer>
   </div>
 
@@ -496,6 +492,7 @@
       const btnPickMainCenter = document.getElementById('btnPickMainCenter');
       const btnPickBg = document.getElementById('btnPickBg');
       const btnGuide = document.getElementById('btnGuide');
+      const btnClose = document.getElementById('btnClose');
 
       const bgBar = document.getElementById('bgBar');
       const bgOpacity = document.getElementById('bgOpacity');
@@ -511,8 +508,7 @@
       const btnPlus = document.getElementById('btnPlus');
       const btnReset = document.getElementById('btnReset');
       const btnCompare = document.getElementById('btnCompare');
-      const btnSave = document.getElementById('btnSave');
-      const btnShare = document.getElementById('btnShare');
+      const btnSaveClose = document.getElementById('btnSaveClose');
 
       // App State
       const state = {
@@ -524,9 +520,9 @@
         comparing: false,
 
         bgImg: null,
-        fgAlpha: 0.55,       // opacity of target image when bg is shown
-        bgScale: 1.0,        // 0.5 .. 2.0
-        bgOffsetX: 0,        // CSS px offset from center
+        fgAlpha: 0.55,
+        bgScale: 1.0,
+        bgOffsetX: 0,
         bgOffsetY: 0
       };
 
@@ -537,6 +533,27 @@
         toastEl.classList.add('show');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // Close & release all images/state cleanly
+      function closeEditor() {
+        state.mainImg = null;
+        state.mainName = 'image';
+        state.mainMime = 'image/png';
+        state.stretch = 0;
+        state.comparing = false;
+
+        state.bgImg = null;
+        state.fgAlpha = 0.55;
+        state.bgScale = 1.0;
+        state.bgOffsetX = 0;
+        state.bgOffsetY = 0;
+
+        fileMain.value = '';
+        fileBg.value = '';
+
+        updateUI();
+        requestAnimationFrame(resizeCanvas);
       }
 
       // Compute output dimensions (never shrink below natural resolution)
@@ -557,13 +574,13 @@
         const hasMain = !!state.mainImg;
         emptyState.classList.toggle('hidden', hasMain);
         btnPickBg.disabled = !hasMain;
+        btnClose.disabled = !hasMain;
         stretchSlider.disabled = !hasMain;
         btnMinus.disabled = !hasMain;
         btnPlus.disabled = !hasMain;
         btnReset.disabled = !hasMain;
         btnCompare.disabled = !hasMain;
-        btnSave.disabled = !hasMain;
-        btnShare.disabled = !hasMain;
+        btnSaveClose.disabled = !hasMain;
 
         btnGuide.classList.toggle('active', state.showGuide);
         btnPickBg.classList.toggle('active', !!state.bgImg);
@@ -619,8 +636,6 @@
         const cx = cw / 2;
         const cy = ch / 2;
 
-        // Fixed base fit scale so stretching never causes jarring camera jump
-        // 78% * 1.25 = 97.5%, always stays cleanly inside the stage
         const nw = state.mainImg.naturalWidth;
         const nh = state.mainImg.naturalHeight;
         const baseScale = Math.min((cw * 0.78) / nw, (ch * 0.78) / nh);
@@ -656,14 +671,12 @@
         ctx.globalAlpha = (state.bgImg && !state.comparing) ? state.fgAlpha : 1.0;
         ctx.drawImage(state.mainImg, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
 
-        // Subtle outline around target image
         ctx.globalAlpha = 0.35;
         ctx.strokeStyle = state.comparing ? '#4f8cff' : '#ffffff';
         ctx.lineWidth = 1;
         ctx.strokeRect(cx - drawW / 2 + 0.5, cy - drawH / 2 + 0.5, drawW - 1, drawH - 1);
         ctx.restore();
 
-        
         // 3. Draw Guide Grid + True Circle
         if (state.showGuide) {
           ctx.save();
@@ -682,7 +695,6 @@
           }
           ctx.stroke();
 
-          // Center crosshair
           ctx.strokeStyle = 'rgba(79, 140, 255, 0.55)';
           ctx.beginPath();
           ctx.moveTo(cx, 0);
@@ -691,7 +703,6 @@
           ctx.lineTo(cw, cy);
           ctx.stroke();
 
-          // Reference true circle
           const r = Math.min(cw, ch) * 0.24;
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
           ctx.setLineDash([4, 4]);
@@ -722,6 +733,10 @@
       btnPickMain.addEventListener('click', () => fileMain.click());
       btnPickMainCenter.addEventListener('click', () => fileMain.click());
       btnPickBg.addEventListener('click', () => fileBg.click());
+      btnClose.addEventListener('click', () => {
+        closeEditor();
+        showToast('画像を閉じました');
+      });
 
       fileMain.addEventListener('change', (e) => {
         const file = e.target.files[0];
@@ -747,7 +762,6 @@
           state.bgOffsetX = 0;
           state.bgOffsetY = 0;
           updateUI();
-          // Stage height changes when bgBar appears
           requestAnimationFrame(resizeCanvas);
           showToast('背景をセットしました');
         });
@@ -822,11 +836,9 @@
       btnCompare.addEventListener('pointerup', endCompare);
       btnCompare.addEventListener('pointercancel', endCompare);
 
-      // Touch & Pointer gestures on Stage:
-      // - When bgImg exists: 1-finger drag moves bg, 2-finger pinch scales & moves bg
-      // - Holding still without dragging triggers Before/After compare
+      // Touch & Pointer gestures on Stage
       const gesture = {
-        mode: 'none', // 'wait' | 'drag' | 'pinch' | 'compare'
+        mode: 'none',
         startX: 0,
         startY: 0,
         initOffsetX: 0,
@@ -862,7 +874,6 @@
           gesture.initOffsetX = state.bgOffsetX;
           gesture.initOffsetY = state.bgOffsetY;
 
-          // Long-press to compare (faster when no bg is set)
           const delay = state.bgImg ? 320 : 120;
           gesture.holdTimer = setTimeout(() => {
             if (gesture.mode === 'wait') {
@@ -895,11 +906,7 @@
 
           if (gesture.mode === 'wait' && Math.hypot(dx, dy) > 8) {
             clearHoldTimer();
-            if (state.bgImg) {
-              gesture.mode = 'drag';
-            } else {
-              gesture.mode = 'none';
-            }
+            gesture.mode = state.bgImg ? 'drag' : 'none';
           }
 
           if (gesture.mode === 'drag' && state.bgImg) {
@@ -914,8 +921,7 @@
           const midX = (t1.clientX + t2.clientX) / 2;
           const midY = (t1.clientY + t2.clientY) / 2;
 
-          const nextScale = Math.max(0.5, Math.min(2.0, gesture.initScale * (dist / gesture.initDist)));
-          state.bgScale = nextScale;
+          state.bgScale = Math.max(0.5, Math.min(2.0, gesture.initScale * (dist / gesture.initDist)));
           state.bgOffsetX = gesture.initOffsetX + (midX - gesture.initMidX);
           state.bgOffsetY = gesture.initOffsetY + (midY - gesture.initMidY);
           updateUI();
@@ -933,7 +939,7 @@
       canvas.addEventListener('touchend', endTouch);
       canvas.addEventListener('touchcancel', endTouch);
 
-      // Mouse support (for PC check)
+      // Mouse support
       let mouseDown = false;
       canvas.addEventListener('mousedown', (e) => {
         if (!state.mainImg) return;
@@ -994,61 +1000,36 @@
           const filename = `${state.mainName}_fixed.${ext}`;
 
           off.toBlob((blob) => {
-            // Release offscreen memory
             off.width = 0;
             off.height = 0;
             if (!blob) return reject(new Error('blob failed'));
-            resolve({ blob, filename, mime });
+            resolve({ blob, filename });
           }, mime, quality);
         });
       }
 
-      function triggerDownload(blob, filename) {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-      }
-
-      btnSave.addEventListener('click', async () => {
+      // Save, download, then close and reset cleanly
+      btnSaveClose.addEventListener('click', async () => {
+        if (!state.mainImg) return;
+        btnSaveClose.disabled = true;
         try {
-          btnSave.disabled = true;
           const { blob, filename } = await renderExportBlob();
-          triggerDownload(blob, filename);
-          showToast('ダウンロードを開始しました');
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+          setTimeout(() => {
+            closeEditor();
+            showToast('保存して閉じました');
+          }, 250);
         } catch (err) {
           showToast('保存に失敗しました');
-        } finally {
-          btnSave.disabled = !state.mainImg;
-        }
-      });
-
-      btnShare.addEventListener('click', async () => {
-        try {
-          btnShare.disabled = true;
-          const { blob, filename, mime } = await renderExportBlob();
-          const file = new File([blob], filename, { type: mime });
-
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: filename
-            });
-            showToast('共有メニューを開きました');
-          } else {
-            triggerDownload(blob, filename);
-            showToast('共有非対応のためダウンロードしました');
-          }
-        } catch (err) {
-          if (err && err.name !== 'AbortError') {
-            showToast('共有に失敗しました');
-          }
-        } finally {
-          btnShare.disabled = !state.mainImg;
+          btnSaveClose.disabled = !state.mainImg;
         }
       });
 
